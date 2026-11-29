@@ -54,30 +54,22 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
 
     dd("recovering ctx: %p", ctx);
 
-    if (ctx == NULL)
-    {
+    if (ctx == NULL) {
         dd("ModSecurity not enabled or an error occured");
         return NGX_DECLINED;
     }
 
-    if (ctx->request_body_processed) {
+    if (ctx->request_body_processed || ctx->intervention_triggered) {
         return NGX_DECLINED;
     }
 
-    if (ctx->intervention_triggered) {
-        return NGX_DECLINED;
-    }
-
-    if (ctx->waiting_more_body == 1)
-    {
+    if (ctx->waiting_more_body == 1) {
         dd("waiting for more data before proceed. / count: %d",
             r->main->count);
-
         return NGX_DONE;
     }
 
-    if (ctx->body_requested == 0)
-    {
+    if (ctx->body_requested == 0) {
         ngx_int_t rc = NGX_OK;
 
         ctx->body_requested = 1;
@@ -94,10 +86,8 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
 
             return rc;
         }
-        if (rc == NGX_AGAIN)
-        {
+        if (rc == NGX_AGAIN) {
             dd("nginx is asking us to wait for more data.");
-
             ctx->waiting_more_body = 1;
             return NGX_DONE;
         }
@@ -107,7 +97,9 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
 
     r->write_event_handler = ngx_http_core_run_phases;
 
-    if (r->request_body->temp_file != NULL) {
+    if (r->request_body == NULL) {
+        dd("request has no request body structure");
+    } else if (r->request_body->temp_file != NULL) {
         ngx_temp_file_t *temp_file = r->request_body->temp_file;
         off_t offset = 0;
         u_char buffer[8192];
