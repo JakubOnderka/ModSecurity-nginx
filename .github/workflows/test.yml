@@ -24,7 +24,7 @@ jobs:
       - name: Setup packages
         run: |
           sudo apt-get update -y -qq
-          sudo apt-get install -y make autoconf automake make libpcre2-dev libyajl-dev libxml2-dev libmaxminddb-dev libcurl4-gnutls-dev libssl-dev libcryptx-perl openssl ccache $COMPDEPS
+          sudo apt-get install -y make autoconf automake make libpcre2-dev libyajl-dev libxml2-dev libcurl4-gnutls-dev libssl-dev libcryptx-perl openssl ccache $COMPDEPS
       - name: Cache compiler outputs
         uses: actions/cache@v6
         with:
@@ -36,7 +36,7 @@ jobs:
         run: |
           curl --fail --fail-early --location --retry 5 --retry-delay 2 --connect-timeout 15 --max-time 120 \
             https://github.com/owasp-modsecurity/ModSecurity/releases/download/v3.0.17/modsecurity-v3.0.17.tar.gz -o modsecurity.tar.gz \
-            https://github.com/nginx/nginx/releases/download/release-1.31.8/nginx-1.31.8.tar.gz -o nginx.tar.gz \
+            https://nginx.org/download/nginx-1.31.10.tar.gz -o nginx.tar.gz \
             https://github.com/nginx/nginx-tests/archive/refs/heads/master.tar.gz -o nginx-tests.tar.gz
           mkdir ModSecurity nginx nginx/test
           tar -xzf modsecurity.tar.gz -C ModSecurity --strip-components=1
@@ -46,7 +46,7 @@ jobs:
         working-directory: ModSecurity
         run: |
           ./build.sh
-          ./configure --without-lmdb --prefix=/usr
+          ./configure --without-lmdb --without-maxmind --prefix=/usr
           make -j $(nproc)
           sudo make install
       - uses: actions/checkout@v7
