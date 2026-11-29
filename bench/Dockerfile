@@ -1,15 +1,15 @@
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         autoconf automake build-essential ca-certificates curl git golang-go \
-        libcurl4-gnutls-dev libmaxminddb-dev libpcre2-dev libssl-dev \
-        libtool libxml2-dev libyajl-dev pkg-config util-linux \
+        libcurl4-gnutls-dev libpcre2-dev libssl-dev libtool libxml2-dev \
+        libyajl-dev pkg-config util-linux \
     && rm -rf /var/lib/apt/lists/*
 
 ARG MODSECURITY_VERSION=3.0.17
-ARG NGINX_VERSION=1.31.8
+ARG NGINX_VERSION=1.31.10
 ARG BUILD_JOBS=2
 
 WORKDIR /build
@@ -23,7 +23,7 @@ RUN set -eu; \
     tar -xzf nginx.tar.gz -C nginx-candidate --strip-components=1; \
     cd modsecurity; \
     ./build.sh; \
-    ./configure --without-lmdb --prefix=/opt/modsecurity; \
+    ./configure --without-lmdb --without-maxmind --prefix=/opt/modsecurity; \
     make -j"$BUILD_JOBS"; \
     make install
 
@@ -33,12 +33,10 @@ ARG CANDIDATE_CONNECTOR_URL=https://github.com/JakubOnderka/ModSecurity-nginx.gi
 ARG CANDIDATE_CONNECTOR_REF=request-body-processing2
 RUN set -eu; \
     git init connector-baseline; \
-    git -C connector-baseline remote add origin "$BASELINE_CONNECTOR_URL"; \
-    git -C connector-baseline fetch --depth 1 origin "$BASELINE_CONNECTOR_REF"; \
+    git -C connector-baseline fetch --depth 1 "$BASELINE_CONNECTOR_URL" "$BASELINE_CONNECTOR_REF"; \
     git -C connector-baseline checkout --detach FETCH_HEAD; \
     git init connector-candidate; \
-    git -C connector-candidate remote add origin "$CANDIDATE_CONNECTOR_URL"; \
-    git -C connector-candidate fetch --depth 1 origin "$CANDIDATE_CONNECTOR_REF"; \
+    git -C connector-candidate fetch --depth 1 "$CANDIDATE_CONNECTOR_URL" "$CANDIDATE_CONNECTOR_REF"; \
     git -C connector-candidate checkout --detach FETCH_HEAD; \
     mkdir -p /opt/benchmark; \
     printf 'baseline %s %s %s\ncandidate %s %s %s\n' \
@@ -48,9 +46,7 @@ RUN set -eu; \
     for build in baseline candidate; do \
         cd "/build/nginx-$build"; \
         MODSECURITY_INC=/opt/modsecurity/include MODSECURITY_LIB=/opt/modsecurity/lib \
-            ./configure --with-http_v2_module --with-http_v3_module \
-                --with-http_ssl_module --with-http_auth_request_module \
-                --without-http_gzip_module --add-module="/build/connector-$build"; \
+            ./configure --without-http_gzip_module --add-module="/build/connector-$build"; \
         make -j"$BUILD_JOBS"; \
         cp objs/nginx "/opt/benchmark/nginx-$build"; \
     done; \
