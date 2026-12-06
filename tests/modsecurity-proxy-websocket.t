@@ -21,7 +21,7 @@ use Test::Nginx;
 select STDERR; $| = 1;
 select STDOUT; $| = 1;
 
-my $t = Test::Nginx->new()->has(qw/http proxy/)->plan(9);
+my $t = Test::Nginx->new()->has(qw/http proxy rewrite/)->plan(21);
 
 $t->write_file_expand('nginx.conf', <<'EOF');
 
@@ -72,6 +72,41 @@ http {
             proxy_set_header Connection "upgrade";
             proxy_read_timeout 5s;
         }
+
+        location /off-fallback {
+            modsecurity on;
+            modsecurity_rules '
+                SecRuleEngine On
+                SecRule ARGS:track "@streq yes" "id:101,phase:1,pass,log,auditlog"
+                SecRule RESPONSE_HEADERS:Upgrade "@streq websocket" "id:102,phase:3,pass,log,auditlog"
+                SecRule ARGS:block "@streq yes" "id:103,phase:1,deny,status:403,log,auditlog"
+                SecAuditEngine RelevantOnly
+                SecAuditLogParts ABH
+                SecAuditLog %%TESTDIR%%/audit.txt
+                SecAuditLogType Serial
+            ';
+            error_page 403 404 = @off-websocket;
+        }
+
+        location @off-websocket {
+            modsecurity off;
+            rewrite ^ /ws? break;
+            proxy_pass http://127.0.0.1:8081;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_read_timeout 5s;
+        }
+
+        location /off-direct {
+            modsecurity off;
+            rewrite ^ /ws break;
+            proxy_pass http://127.0.0.1:8081;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_read_timeout 5s;
+        }
     }
 }
 
@@ -112,8 +147,36 @@ close $s;
 # rules still apply for requests which do not switch protocols
 like(http_get('/ws?a=block'), qr/^HTTP\/1\.\d 403/, 'blocked request');
 
+$s = upgrade('/off-fallback?track=yes');
+like(read_headers($s), qr/^HTTP\/1\.1 101/, 'disabled error-page location upgrades');
+my $audit = $t->read_file('audit.txt');
+like($audit, qr/\[id "101"\]/, 'original transaction logged while tunnel is open');
+unlike($audit, qr/\[id "102"\]/, 'disabled location skips response header rule');
+print $s "still-open\n";
+is(read_line($s), "echo:still-open\n", 'disabled location tunnel remains usable');
+close $s;
+
+$s = upgrade('/off-fallback?block=yes');
+like(read_headers($s), qr/^HTTP\/1\.1 101/, 'disabled error page upgrades after intervention');
+like($t->read_file('audit.txt'), qr/\[id "103"\]/, 'intervention logged while tunnel is open');
+print $s "blocked\n";
+is(read_line($s), "echo:blocked\n", 'intervention fallback tunnel remains usable');
+close $s;
+
+$s = upgrade('/off-direct');
+like(read_headers($s), qr/^HTTP\/1\.1 101/, 'disabled location without transaction upgrades');
+print $s "no-context\n";
+is(read_line($s), "echo:no-context\n", 'tunnel works without a transaction');
+close $s;
+
 $t->stop();
 
+my $final_audit = $t->read_file('audit.txt');
+my @events = ($final_audit =~ /\[id "101"\]/g);
+is(scalar @events, 1, 'transaction logged only once after tunnel closes');
+my @blocked_events = ($final_audit =~ /\[id "103"\]/g);
+is(scalar @blocked_events, 1, 'intervention logged only once after tunnel closes');
+unlike($final_audit, qr/\[id "102"\]/, 'response rules remain skipped after intervention');
 unlike($t->read_file('error.log'), qr/\[(alert|emerg)\]/, 'no errors');
 
 ###############################################################################
