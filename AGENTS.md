@@ -8,9 +8,9 @@
   possible. The workflow is the reference for required build features and test
   dependencies; do not silently skip tests for missing dependencies.
 - On Debian/Ubuntu, the source build needs a C/C++ toolchain, make, autoconf,
-  automake, libtool, pkg-config, PCRE2, YAJL, libxml2, and OpenSSL development
-  headers. The test harness also needs Perl, `prove`, OpenSSL, and CryptX for
-  HTTP/3 tests. Install missing prerequisites only when needed.
+  automake, libtool, pkg-config, PCRE2, YAJL, libxml2, libcurl, and OpenSSL
+  development headers. The test harness also needs Perl, `prove`, OpenSSL,
+  and CryptX for HTTP/3 tests. Install missing prerequisites only when needed.
 - If Nginx, libModSecurity, or the Nginx test harness is not already available,
   follow the source-build example below in a separate writable build directory.
   Do not treat missing preinstalled tools as a reason to skip the relevant tests.
@@ -29,7 +29,7 @@ cd "$WORK"
 curl -fL -o modsecurity.tar.gz \
   https://github.com/owasp-modsecurity/ModSecurity/releases/download/v3.0.17/modsecurity-v3.0.17.tar.gz
 curl -fL -o nginx.tar.gz \
-  https://github.com/nginx/nginx/releases/download/release-1.31.8/nginx-1.31.8.tar.gz
+  https://github.com/nginx/nginx/releases/download/release-1.31.10/nginx-1.31.10.tar.gz
 git clone https://github.com/nginx/nginx-tests.git nginx-tests
 mkdir modsecurity-src nginx
 tar -xzf modsecurity.tar.gz -C modsecurity-src --strip-components=1
@@ -37,7 +37,7 @@ tar -xzf nginx.tar.gz -C nginx --strip-components=1
 
 cd "$WORK/modsecurity-src"
 ./build.sh
-./configure --without-lmdb --prefix="$WORK/modsecurity-install"
+./configure --without-lmdb --without-maxmind --prefix="$WORK/modsecurity-install"
 make -j 4
 make install
 
@@ -49,6 +49,13 @@ MODSECURITY_LIB="$WORK/modsecurity-install/lib" \
   --add-module="$CONNECTOR"
 make -j 4
 ```
+
+Check the libModSecurity configure summary for PCRE2, YAJL, libxml2, and
+libcurl before building. In particular, if using privately relocated Automake
+tools, ensure `aclocal` can find the system pkg-config macros (for example,
+set `ACLOCAL_PATH=/usr/share/aclocal` during `./build.sh` on Ubuntu); otherwise
+dependency detection can silently omit available libraries. Do not rely solely
+on `build.sh`'s exit status to detect bootstrap errors.
 
 Check `ldd "$WORK/nginx/objs/nginx"` on Linux to verify that libModSecurity
 resolves to the private source-built prefix. Run the smallest relevant test set

@@ -143,10 +143,10 @@ my $audit = do {
 like($audit, qr/\[id "92"\]/, 'phase 3 ran after internal redirect (ctx recovered)');
 like($audit, qr/\[id "91"\]/, 'deny audited');
 my @p3 = ($audit =~ /\[id "92"\]/g);
-is(scalar @p3, 3, 'phase 3 logged once per redirected request');
+is(scalar @p3, 2, 'phase 3 skips the disabled location');
 like($audit, qr/\[id "94"\]/, 'phase 4 reused the recovered context');
 my @p4 = ($audit =~ /\[id "94"\]/g);
-is(scalar @p4, 3, 'phase 4 logged once per redirected request');
+is(scalar @p4, 2, 'phase 4 skips the disabled location');
 like($audit, qr/\[id "93"\]/, 'logging phase ran after filter finalization');
 
 ###############################################################################

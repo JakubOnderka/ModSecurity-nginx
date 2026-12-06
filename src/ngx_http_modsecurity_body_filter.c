@@ -39,10 +39,16 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
     ngx_buf_t                   *buf;
     ngx_chain_t                 *chain;
     ngx_http_modsecurity_ctx_t  *ctx;
+    ngx_http_modsecurity_conf_t *mcf;
     ngx_uint_t                   last_buf = 0;
     int                          ret;
 
     if (in == NULL) {
+        return ngx_http_next_body_filter(r, in);
+    }
+
+    mcf = ngx_http_get_module_loc_conf(r, ngx_http_modsecurity_module);
+    if (mcf == NULL || mcf->enable != 1) {
         return ngx_http_next_body_filter(r, in);
     }
 

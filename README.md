@@ -60,6 +60,13 @@ Turns on or off ModSecurity functionality.
 Note that this configuration directive is no longer related to the SecRule state.
 Instead, it now serves solely as an nginx flag to enable or disable the module.
 
+Responses served in a `modsecurity off` location are not inspected, including
+custom error pages reached by an internal redirect. The original request's
+transaction and rule-triggered audit events are retained. Because the final
+response status is not passed to ModSecurity in that location, status-based
+audit logging may not record the response. Built-in nginx error pages are not
+automatically exempt from inspection.
+
 modsecurity_rules_file
 ----------------------
 **syntax:** *modsecurity_rules_file &lt;path to rules file&gt;*
