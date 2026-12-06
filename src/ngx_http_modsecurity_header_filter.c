@@ -219,6 +219,7 @@ ngx_int_t
 ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
 {
     ngx_http_modsecurity_ctx_t *ctx;
+    ngx_http_modsecurity_conf_t *mcf;
     ngx_list_part_t *part = &r->headers_out.headers.part;
     ngx_table_elt_t *data = part->elts;
     ngx_uint_t i = 0;
@@ -226,6 +227,10 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
     ngx_uint_t status;
     char *http_response_ver;
 
+    mcf = ngx_http_get_module_loc_conf(r, ngx_http_modsecurity_module);
+    if (mcf == NULL || mcf->enable != 1) {
+        return ngx_http_next_header_filter(r);
+    }
 
 /* XXX: if NOT_MODIFIED, do we need to process it at all?  see xslt_header_filter() */
 
@@ -244,7 +249,6 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
     }
 
 /* XXX: can it happen ?  already processed i mean */
-/* XXX: check behaviour on 'ModSecurity off' */
 
     if (ctx->processed)
     {
