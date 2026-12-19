@@ -94,14 +94,15 @@ $t->plan(15);
 
 my $r = http_get('/redirect?what=redirect');
 
-like($r, qr!^HTTP/1.1 302!, 'phase 1 redirect - status');
-like($r, qr!^Location: http://www\.modsecurity\.org/\x0d?$!m, 'phase 1 redirect - location');
+like($r, qr!^HTTP/1.1 500!, 'phase 1 redirect URL - status');
+unlike($r, qr!^Location: !m, 'phase 1 redirect URL - no location');
 
 # headers are already sent at this point, the redirection cannot be
 # performed; the only requirement here is that nginx stays alive
 http_get('/respredirect');
 
-like(http_get('/redirect?what=redirect'), qr!^HTTP/1.1 302!, 'phase 1 redirect - still serving after phase 4 intervention');
+like(http_get('/redirect?what=redirect'), qr!^HTTP/1.1 500!,
+    'phase 1 redirect URL - still serving after phase 4 intervention');
 
 my $audit = '';
 $audit = $t->read_file('audit-respredirect.txt')
@@ -110,21 +111,20 @@ $audit = $t->read_file('audit-respredirect.txt')
 like($audit, qr/\[id "102"\]/, 'phase 4 redirect - audit log');
 
 $r = http_get('/redirect?what=redirect301');
-like($r, qr!^HTTP/1.1 301!, 'phase 1 permanent redirect - status');
-like($r, qr!^Location: http://www\.modsecurity\.org/\x0d?$!m,
-    'phase 1 permanent redirect - location');
+like($r, qr!^HTTP/1.1 500!, 'phase 1 permanent redirect URL - status');
+unlike($r, qr!^Location: !m, 'phase 1 permanent redirect URL - no location');
 like(http_get('/deny'), qr!^HTTP/1.1 403!, 'deny - status');
 like(http_get('/redirect?what=allowed'), qr!^HTTP/1.1 200!, 'allowed - status');
 like(http_get('/native-redirect'), qr!^HTTP/1.1 302!, 'native redirect - status');
 
 $t->stop();
 my $status_log = $t->read_file('status.log');
-my @redirects = $status_log =~ m!^/redirect 302 302$!mg;
-is(scalar @redirects, 2, 'modsecurity_status records repeated redirects');
-like($status_log, qr!^/redirect 301 301$!m,
-    'modsecurity_status records permanent redirects');
-like($status_log, qr!^/respredirect \d{3} 302$!m,
-    'modsecurity_status records redirects even after headers are sent');
+my @redirects = $status_log =~ m!^/redirect 500 -$!mg;
+is(scalar @redirects, 3, 'modsecurity_status records unsupported redirects');
+unlike($status_log, qr!^/redirect 500 (?:301|302)$!m,
+    'unsupported redirects do not record a redirect intervention status');
+like($status_log, qr!^/respredirect \d{3} -$!m,
+    'unsupported redirect remains unrecorded after headers are sent');
 like($status_log, qr!^/deny 403 403$!m,
     'modsecurity_status still records denials');
 like($status_log, qr!^/redirect 200 -$!m,

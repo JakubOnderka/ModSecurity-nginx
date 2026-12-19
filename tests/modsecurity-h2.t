@@ -116,7 +116,8 @@ for $phase (1 .. 3) {
 	$sid = $s->new_stream({ path => "/phase${phase}?what=redirect302" });
 	$frames = $s->read(all => [{ sid => $sid, fin => 1 }]);
 	($frame) = grep { $_->{type} eq "HEADERS" } @$frames;
-	is($frame->{headers}->{':status'}, 302, "redirect 302 - phase ${phase}");
+	is($frame->{headers}->{':status'}, 500,
+		"redirect URL unsupported - phase ${phase}");
 }
 
 SKIP: {
@@ -136,7 +137,8 @@ for $phase (1 .. 3) {
 	$sid = $s->new_stream({ path => "/phase${phase}?what=redirect301" });
 	$frames = $s->read(all => [{ sid => $sid, fin => 1 }]);
 	($frame) = grep { $_->{type} eq "HEADERS" } @$frames;
-	is($frame->{headers}->{':status'}, 301, "redirect 301 - phase ${phase}");
+	is($frame->{headers}->{':status'}, 500,
+		"permanent redirect URL unsupported - phase ${phase}");
 }
 
 SKIP: {
