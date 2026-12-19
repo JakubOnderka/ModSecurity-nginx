@@ -23,8 +23,6 @@
 #include "ngx_http_modsecurity_common.h"
 
 static ngx_http_output_header_filter_pt ngx_http_next_header_filter;
-static ngx_int_t ngx_http_modsecurity_finalize_redirect(
-    ngx_http_request_t *r, ngx_int_t status);
 static ngx_uint_t ngx_http_modsecurity_cache_hit(ngx_http_request_t *r);
 
 
@@ -209,60 +207,6 @@ ngx_http_modsecurity_resolv_header_vary(ngx_http_request_t *r, ngx_http_modsecur
 }
 
 
-static ngx_int_t
-ngx_http_modsecurity_finalize_redirect(ngx_http_request_t *r, ngx_int_t status)
-{
-    void             *ctx;
-    ngx_int_t         rc;
-    ngx_str_t         url;
-    ngx_table_elt_t  *location;
-
-    url = r->headers_out.location->value;
-
-    ngx_memzero(&r->headers_out.status,
-                sizeof(ngx_http_headers_out_t)
-                    - offsetof(ngx_http_headers_out_t, status));
-
-    r->headers_out.headers.part.nelts = 0;
-    r->headers_out.headers.part.next = NULL;
-    r->headers_out.headers.last = &r->headers_out.headers.part;
-
-#if defined(nginx_version) && nginx_version >= 1013002
-    r->headers_out.trailers.part.nelts = 0;
-    r->headers_out.trailers.part.next = NULL;
-    r->headers_out.trailers.last = &r->headers_out.trailers.part;
-#endif
-
-    r->headers_out.content_length_n = -1;
-    r->headers_out.last_modified_time = -1;
-
-    location = ngx_list_push(&r->headers_out.headers);
-    if (location == NULL) {
-        return NGX_ERROR;
-    }
-    location->hash = 1;
-    ngx_str_set(&location->key, "Location");
-    location->value = url;
-#if defined(nginx_version) && nginx_version >= 1023000
-    location->next = NULL;
-#endif
-    r->headers_out.location = location;
-
-    ctx = r->ctx[ngx_http_modsecurity_module.ctx_index];
-    ngx_memzero(r->ctx, sizeof(void *) * ngx_http_max_module);
-    r->ctx[ngx_http_modsecurity_module.ctx_index] = ctx;
-
-    r->filter_finalize = 1;
-
-    rc = ngx_http_special_response_handler(r, status);
-    if (rc == NGX_OK || rc == NGX_DONE) {
-        return NGX_ERROR;
-    }
-
-    return rc;
-}
-
-
 static ngx_uint_t
 ngx_http_modsecurity_cache_hit(ngx_http_request_t *r)
 {
@@ -436,15 +380,11 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
     if (ret > 0) {
         ctx->intervention_triggered = 1;
 
-        if (ctx->intervention_redirect) {
-            rc = ngx_http_modsecurity_finalize_redirect(r, ret);
-        } else {
-            rc = ngx_http_filter_finalize_request(r,
-                &ngx_http_modsecurity_module, ret);
-        }
+        rc = ngx_http_filter_finalize_request(r,
+            &ngx_http_modsecurity_module, ret);
 
         /*
-         * The generated error or redirect page is pending. Safe native
+         * The generated error page is pending. Safe native
          * handlers stop on header_only; handlers with private contexts must
          * be stopped before they continue after finalization.
          */

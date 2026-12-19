@@ -98,6 +98,16 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
         return NGX_OK;
     }
 
+    if (intervention.url != NULL) {
+        ngx_log_error(NGX_LOG_ERR, r->connection->log, 0,
+            "ModSecurity: intervention URLs are not supported by this module");
+        if (intervention.log != NULL) {
+            free(intervention.log);
+        }
+        free(intervention.url);
+        return NGX_HTTP_INTERNAL_SERVER_ERROR;
+    }
+
     mcf = ngx_http_get_module_loc_conf(r, ngx_http_modsecurity_module);
     if (mcf == NULL) {
         if (intervention.log != NULL) {
@@ -108,8 +118,6 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
         }
         return NGX_HTTP_INTERNAL_SERVER_ERROR;
     }
-
-    ctx->intervention_redirect = 0;
 
     // logging to nginx error log can be disable by setting `modsecurity_error_log` to off
     if (mcf->error_log) {
@@ -123,57 +131,6 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
 
     if (intervention.log != NULL) {
         free(intervention.log);
-    }
-
-    if (intervention.url != NULL) {
-        u_char           *url;
-        size_t            len;
-        ngx_table_elt_t  *location;
-
-        ctx->status = intervention.status;
-        dd("intervention -- redirecting to: %s with status code: %d", intervention.url, intervention.status);
-
-        if (r->header_sent) {
-            dd("Headers are already sent. Cannot perform the redirection at this point.");
-            free(intervention.url);
-            return -1;
-        }
-
-        len = ngx_strlen(intervention.url);
-        url = ngx_pnalloc(r->pool, len);
-        if (url == NULL) {
-            free(intervention.url);
-            return NGX_HTTP_INTERNAL_SERVER_ERROR;
-        }
-        ngx_memcpy(url, intervention.url, len);
-        free(intervention.url);
-
-        /**
-         * Not sure if it sane to do this indepent of the phase
-         * but, here we go...
-         *
-         * This code cames from: http/ngx_http_special_response.c
-         * function: ngx_http_send_error_page
-         * src/http/ngx_http_core_module.c
-         * From src/http/ngx_http_core_module.c (line 1910) i learnt
-         * that location->hash should be set to 1.
-         *
-         */
-        ngx_http_clear_location(r);
-        location = ngx_list_push(&r->headers_out.headers);
-        if (location == NULL) {
-            return NGX_HTTP_INTERNAL_SERVER_ERROR;
-        }
-        ngx_str_set(&location->key, "Location");
-        location->value.data = url;
-        location->value.len = len;
-#if defined(nginx_version) && nginx_version >= 1023000
-        location->next = NULL;
-#endif
-        r->headers_out.location = location;
-        r->headers_out.location->hash = 1;
-        ctx->intervention_redirect = 1;
-        return intervention.status;
     }
 
     if (intervention.status != 200) {

@@ -81,7 +81,7 @@ $t->run_daemon(\&fastcgi_daemon, port(8083));
 $t->waitforsocket('127.0.0.1:' . port(8082));
 $t->waitforsocket('127.0.0.1:' . port(8083));
 $t->run();
-$t->plan(12);
+$t->plan(13);
 
 my ($status, $body, $headers);
 
@@ -92,10 +92,10 @@ unlike($body, qr/ORIGINAL-BODY-MARKER/, 'HTTP/3 original body is dropped');
 
 ($status, $body, $headers) = h3_block(
     '/static/phase3?what=redirect302');
-is($status, 302, 'static phase 3 redirect under HTTP/3 flow control');
-is($headers->{location}, 'http://www.example.com/blocked',
-    'HTTP/3 redirect keeps Location');
-unlike($body, qr/ORIGINAL-BODY-MARKER/, 'HTTP/3 redirect drops original body');
+is($status, 500, 'unsupported redirect returns 500 under HTTP/3 flow control');
+ok(!exists $headers->{location}, 'HTTP/3 unsupported redirect has no Location');
+unlike($body, qr/ORIGINAL-BODY-MARKER/,
+    'HTTP/3 unsupported redirect drops original body');
 
 for my $kind ('proxy', 'fastcgi') {
     ($status, $body) = h3_block("/$kind/x?what=block403");
@@ -109,6 +109,9 @@ like($body, qr/ORIGINAL-BODY-MARKER/,
     'server remains alive after blocked HTTP/3 requests');
 unlike($t->read_file('error.log'), qr/exited on signal/,
     'no worker crash after HTTP/3 interventions');
+like($t->read_file('error.log'),
+    qr/intervention URLs are not supported by this module/,
+    'unsupported HTTP/3 redirect is logged');
 
 sub h3_block {
     my ($path) = @_;

@@ -86,7 +86,7 @@ $t->run_daemon(\&fastcgi_daemon, port(8083));
 $t->waitforsocket('127.0.0.1:' . port(8082));
 $t->waitforsocket('127.0.0.1:' . port(8083));
 $t->run();
-$t->plan(29);
+$t->plan(30);
 
 my ($status, $body, $headers);
 
@@ -96,11 +96,12 @@ like($body, qr/403 Forbidden.*<\/html>/s, 'static error page completes');
 unlike($body, qr/ORIGINAL-BODY-MARKER/, 'static original body is dropped');
 
 ($status, $body, $headers) = h2_block('/static/phase3?what=redirect302');
-is($status, 302, 'static phase 3 redirect with zero window');
-is($headers->{location}, 'http://www.example.com/blocked',
-    'static redirect keeps Location');
-like($body, qr/302 Found.*<\/html>/s, 'static redirect page completes');
-unlike($body, qr/ORIGINAL-BODY-MARKER/, 'redirect does not leak static body');
+is($status, 500, 'unsupported redirect returns 500 with zero window');
+ok(!exists $headers->{location}, 'unsupported redirect has no Location');
+like($body, qr/500 Internal Server Error.*<\/html>/s,
+    'unsupported redirect error page completes');
+unlike($body, qr/ORIGINAL-BODY-MARKER/,
+    'unsupported redirect does not leak static body');
 
 for my $kind ('proxy', 'fastcgi') {
     ($status, $body) = h2_block("/$kind/x?what=block403");
@@ -108,7 +109,7 @@ for my $kind ('proxy', 'fastcgi') {
     unlike($body, qr/ORIGINAL-BODY-MARKER|UPSTREAM/, "$kind denial drops body");
 
     ($status, $body) = h2_block("/$kind/x?what=redirect302");
-    is($status, 302, "$kind redirect stops handler");
+    is($status, 500, "$kind unsupported redirect stops handler");
     unlike($body, qr/ORIGINAL-BODY-MARKER|UPSTREAM/,
         "$kind redirect drops body");
 }
@@ -122,11 +123,11 @@ unlike($body, qr/UPSTREAM/, 'cache-hit original body is dropped');
 
 ($status, $body, $headers) = h2_block(
     '/cache/phase3?what=redirect302');
-is($status, 302, 'cache-hit redirect with zero window');
-is($headers->{location}, 'http://www.example.com/blocked',
-    'cache-hit redirect keeps Location');
-like($body, qr/302 Found.*<\/html>/s, 'cache-hit redirect page completes');
-unlike($body, qr/UPSTREAM/, 'cache-hit redirect drops body');
+is($status, 500, 'cache-hit unsupported redirect with zero window');
+ok(!exists $headers->{location}, 'cache-hit unsupported redirect has no Location');
+like($body, qr/500 Internal Server Error.*<\/html>/s,
+    'cache-hit unsupported redirect page completes');
+unlike($body, qr/UPSTREAM/, 'cache-hit unsupported redirect drops body');
 
 my $error = http_get('/errproxy/phase3?what=block403');
 like($error, qr/^HTTP.*403/s, 'proxied custom error page status');
@@ -137,8 +138,10 @@ like(http_get('/static/phase3'), qr/ORIGINAL-BODY-MARKER/,
     'worker remains alive after blocked requests');
 unlike($t->read_file('error.log'), qr/exited on signal/,
     'no worker crash after unflushed interventions');
-
 $t->stop();
+like($t->read_file('error.log'),
+    qr/intervention URLs are not supported by this module/,
+    'unsupported redirect is logged');
 like($t->read_file('cache.log'), qr/HIT/, 'blocked response used cache');
 
 sub h2_block {

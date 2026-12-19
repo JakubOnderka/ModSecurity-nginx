@@ -114,15 +114,15 @@ unlike(http_head('/'), qr/SEE-THIS/, 'proxy head request');
 
 
 # Redirect (302)
-like(http_get('/phase1?what=redirect302'), qr/^HTTP.*302/, 'redirect 302 - phase 1');
-like(http_get('/phase2?what=redirect302'), qr/^HTTP.*302/, 'redirect 302 - phase 2');
-like(http_get('/phase3?what=redirect302'), qr/^HTTP.*302/, 'redirect 302 - phase 3');
+like(http_get('/phase1?what=redirect302'), qr/^HTTP.*500/, 'redirect URL unsupported - phase 1');
+like(http_get('/phase2?what=redirect302'), qr/^HTTP.*500/, 'redirect URL unsupported - phase 2');
+like(http_get('/phase3?what=redirect302'), qr/^HTTP.*500/, 'redirect URL unsupported - phase 3');
 is(http_get('/phase4?what=redirect302'), '', 'redirect 302 - phase 4');
 
 # Redirect (301)
-like(http_get('/phase1?what=redirect301'), qr/^HTTP.*301/, 'redirect 301 - phase 1');
-like(http_get('/phase2?what=redirect301'), qr/^HTTP.*301/, 'redirect 301 - phase 2');
-like(http_get('/phase3?what=redirect301'), qr/^HTTP.*301/, 'redirect 301 - phase 3');
+like(http_get('/phase1?what=redirect301'), qr/^HTTP.*500/, 'permanent redirect URL unsupported - phase 1');
+like(http_get('/phase2?what=redirect301'), qr/^HTTP.*500/, 'permanent redirect URL unsupported - phase 2');
+like(http_get('/phase3?what=redirect301'), qr/^HTTP.*500/, 'permanent redirect URL unsupported - phase 3');
 is(http_get('/phase4?what=redirect301'), '', 'redirect 301 - phase 4');
 
 # Block (401)
