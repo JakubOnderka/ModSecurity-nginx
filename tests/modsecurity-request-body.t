@@ -135,6 +135,32 @@ http {
             proxy_pass http://127.0.0.1:%%PORT_8081%%;
         }
 
+        location /partialfile {
+            client_body_in_file_only clean;
+            modsecurity_rules '
+                SecRuleEngine On
+                SecRequestBodyAccess On
+                SecRequestBodyLimit 16384
+                SecRequestBodyLimitAction ProcessPartial
+                SecDebugLog %%TESTDIR%%/partial-debug.log
+                SecDebugLogLevel 9
+                SecRule REQUEST_BODY "@contains BAD BODY" "id:51,phase:2,deny,status:403"
+            ';
+            proxy_pass http://127.0.0.1:%%PORT_8081%%;
+        }
+
+        location /partialfileerror {
+            client_body_in_file_only clean;
+            modsecurity_rules '
+                SecRuleEngine On
+                SecRequestBodyAccess On
+                SecRequestBodyLimit 16384
+                SecRequestBodyLimitAction ProcessPartial
+                SecRule INBOUND_DATA_ERROR "@eq 1" "id:52,phase:2,deny,status:403"
+            ';
+            proxy_pass http://127.0.0.1:%%PORT_8081%%;
+        }
+
         location = /auth {
             return 200;
         }
@@ -170,7 +196,7 @@ EOF
 $t->run_daemon(\&http_daemon);
 $t->run()->waitforsocket('127.0.0.1:' . port(8081));
 
-$t->plan(51);
+$t->plan(56);
 
 ###############################################################################
 
@@ -192,6 +218,19 @@ like(http_req_body('POST', '/useauth', 'BODY' x 16), qr/TEST-OK-IF-YOU-SEE-THIS/
 like(http_req_body('POST', '/useauth', 'BODY' x 257), qr/TEST-OK-IF-YOU-SEE-THIS/, "POST with auth_request (request size > client_header_buffer_size)");
 like(http_req_body('POST', '/bodyaccesssmallbuffer', 'GOODGOODGOODBAD BODY'), qr/^HTTP.*403/, 'POST request body access on, block (client body spills to temp file)');
 like(http_req_body('POST', '/bodylimitreject', 'BODY' x 32 . 'X'), qr/^HTTP.*403/, 'POST request body limit reject, block (one byte over limit)');
+
+like(http_req_body('POST', '/partialfile', 'x' x 16384 . 'BAD BODY' . 'x' x 50000),
+        qr/TEST-OK-IF-YOU-SEE-THIS/, 'file body ignores a match beyond the partial limit');
+my $partial_debug = $t->read_file('partial-debug.log');
+my @partial_appends = ($partial_debug =~ /Appending request body: (\d+) bytes/g);
+is_deeply(\@partial_appends, [8192, 8192, 8192],
+        'file body stops being appended after the partial limit is reached');
+like(http_req_body('POST', '/partialfile', 'x' x (16384 - 8) . 'BAD BODY' . 'x' x 50000),
+        qr/^HTTP.*403/, 'file body inspects a match ending at the partial limit');
+like(http_req_body('POST', '/partialfileerror', 'x' x 16384),
+        qr/TEST-OK-IF-YOU-SEE-THIS/, 'exact partial limit does not set inbound data error');
+like(http_req_body('POST', '/partialfileerror', 'x' x 16385),
+        qr/^HTTP.*403/, 'exceeding partial limit sets inbound data error');
 
 like(http_req_body('POST', '/bodycontiguous', 'GOOD BODY'),
         qr/TEST-OK-IF-YOU-SEE-THIS/, 'contiguous body passes');

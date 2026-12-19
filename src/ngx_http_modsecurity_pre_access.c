@@ -46,6 +46,7 @@ ngx_int_t
 ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
 {
     int                           ret;
+    int                           appended;
     ngx_http_modsecurity_ctx_t   *ctx;
 
     dd("catching a new _preaccess_ phase handler");
@@ -118,13 +119,17 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
                 return NGX_HTTP_INTERNAL_SERVER_ERROR;
             }
 
-            msc_append_request_body(ctx->modsec_transaction, buffer,
+            appended = msc_append_request_body(ctx->modsec_transaction, buffer,
                 (size_t) n);
             offset += n;
 
             ret = ngx_http_modsecurity_process_intervention(ctx, r);
             if (ret > 0) {
                 return ret;
+            }
+            /* ProcessPartial reports zero after accepting the final prefix. */
+            if (appended == 0) {
+                break;
             }
         }
     } else {
@@ -135,18 +140,17 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
         while (chain) {
             u_char *data = chain->buf->pos;
 
-            msc_append_request_body(ctx->modsec_transaction, data,
+            appended = msc_append_request_body(ctx->modsec_transaction, data,
                 chain->buf->last - data);
-
-            if (chain->buf->last_buf) {
-                break;
-            }
-            chain = chain->next;
 
             ret = ngx_http_modsecurity_process_intervention(ctx, r);
             if (ret > 0) {
                 return ret;
             }
+            if (appended == 0 || chain->buf->last_buf) {
+                break;
+            }
+            chain = chain->next;
         }
     }
 

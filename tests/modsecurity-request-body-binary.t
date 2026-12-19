@@ -16,7 +16,7 @@ use Test::Nginx::HTTP2;
 use Test::Nginx::HTTP3;
 
 my $t = Test::Nginx->new()->has(qw/http http_v2 http_v3 proxy cryptx/)
-    ->has_daemon('openssl')->plan(225);
+    ->has_daemon('openssl')->plan(246);
 
 $t->write_file_expand('nginx.conf', <<'EOF');
 %%TEST_GLOBALS%%
@@ -56,6 +56,17 @@ http {
         }
         location /file/ {
             client_body_in_file_only clean;
+            proxy_pass http://127.0.0.1:%%PORT_8081%%;
+        }
+        location /partial/ {
+            client_body_in_file_only clean;
+            modsecurity_rules '
+                SecRuleEngine On
+                SecRequestBodyAccess On
+                SecRequestBodyLimit 16384
+                SecRequestBodyLimitAction ProcessPartial
+                SecRule REQUEST_BODY "@contains BAD BODY" "id:102,phase:2,deny,log,status:403,t:none"
+            ';
             proxy_pass http://127.0.0.1:%%PORT_8081%%;
         }
     }
@@ -113,6 +124,22 @@ foreach my $protocol ('HTTP1', 'HTTP2', 'HTTP3') {
             } else {
                 ok(!-e "$d/$id.body", "$id: denied body never forwarded");
             }
+        }
+    }
+    foreach my $case (['after-limit', 16384, 200],
+                      ['at-limit', 16376, 403]) {
+        my ($name, $offset, $expected) = @$case;
+        my $body = binary_body(32776);
+        substr($body, $offset, 8, 'BAD BODY');
+        my $id = "$protocol-partial-$name";
+        my ($headers, $received) = request($protocol, "/partial/$id", $body);
+        is($headers->{status}, $expected, "$id: partial inspection decision");
+        is($headers->{'x-body-storage'}, 'file', "$id: file buffering exercised");
+        if ($expected == 200) {
+            is($t->read_file("$id.body"), $body, "$id: full upstream body intact");
+            is($received, $body, "$id: echoed body intact");
+        } else {
+            ok(!-e "$d/$id.body", "$id: denied body never forwarded");
         }
     }
 }
@@ -202,7 +229,7 @@ sub echo_daemon {
             close $client;
             next;
         }
-        my ($id) = $request =~ m{^POST /(?:memory|spill|file)/([\w-]+) };
+        my ($id) = $request =~ m{^POST /(?:memory|spill|file|partial)/([\w-]+) };
         die "Invalid upstream request: $request" unless defined $id;
         my $length;
         while (my $line = <$client>) {

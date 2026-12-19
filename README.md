@@ -189,7 +189,9 @@ The connector waits for nginx to read the complete request body, preserving
 nginx's configured buffering behavior. An in-memory body is passed to
 ModSecurity once per nginx buffer; a single-buffer body therefore needs one
 append call. A body stored in a temporary file is read through nginx's open
-file descriptor in chunks.
+file descriptor in chunks. With `SecRequestBodyLimitAction ProcessPartial`,
+the connector stops feeding data once ModSecurity's inspection limit is
+reached; nginx still receives and forwards the complete request body.
 
 # Contributing
 

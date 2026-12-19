@@ -110,6 +110,11 @@ that a separate blocking rule returns HTTP 403, before measuring. The upstream
 drains each body and returns HTTP 204. Access logging is disabled and upstream
 keep-alive is enabled in the generated Nginx configuration.
 
+To benchmark bodies exceeding the inspection limit, add
+`--inspection-body-limit 32768`. This sets `ProcessPartial` and puts a marker
+at the start of each body as well, so the blocking-rule check remains valid.
+The Nginx body-size limit is still controlled independently by `--max-body-size`.
+
 The JSONL output includes binary versions and hashes, fixture hashes,
 per-round requests/sec, body throughput, p50/p95/p99 latency, and Nginx CPU
 time per request, followed by median summaries. Keep the raw output; report
