@@ -61,6 +61,20 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
         return ngx_http_next_body_filter(r, in);
     }
 
+    if (ctx->response_replaced) {
+        for (chain = in; chain != NULL; chain = chain->next) {
+            buf = chain->buf;
+            buf->pos = buf->last;
+            buf->file_pos = buf->file_last;
+        }
+
+        if (r->connection->buffered) {
+            return ngx_http_next_body_filter(r, NULL);
+        }
+
+        return NGX_OK;
+    }
+
     if (ctx->modsec_transaction == NULL || ctx->intervention_triggered) {
         return ngx_http_next_body_filter(r, in);
     }

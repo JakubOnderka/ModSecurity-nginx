@@ -80,6 +80,15 @@ typedef struct {
     unsigned processed:1;
     unsigned intervention_triggered:1;
     unsigned request_body_processed:1;
+    /*
+     * Set only when the current intervention installed a Location header.
+     */
+    unsigned intervention_redirect:1;
+    /*
+     * A phase 3 intervention replaced the response but its generated page
+     * could not be flushed immediately, so the original body must be dropped.
+     */
+    unsigned response_replaced:1;
     ngx_uint_t status; // status code from modsecurity
 } ngx_http_modsecurity_ctx_t;
 

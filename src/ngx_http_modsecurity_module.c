@@ -109,6 +109,8 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
         return NGX_HTTP_INTERNAL_SERVER_ERROR;
     }
 
+    ctx->intervention_redirect = 0;
+
     // logging to nginx error log can be disable by setting `modsecurity_error_log` to off
     if (mcf->error_log) {
         log = intervention.log;
@@ -124,6 +126,10 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
     }
 
     if (intervention.url != NULL) {
+        u_char           *url;
+        size_t            len;
+        ngx_table_elt_t  *location;
+
         ctx->status = intervention.status;
         dd("intervention -- redirecting to: %s with status code: %d", intervention.url, intervention.status);
 
@@ -132,6 +138,15 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
             free(intervention.url);
             return -1;
         }
+
+        len = ngx_strlen(intervention.url);
+        url = ngx_pnalloc(r->pool, len);
+        if (url == NULL) {
+            free(intervention.url);
+            return NGX_HTTP_INTERNAL_SERVER_ERROR;
+        }
+        ngx_memcpy(url, intervention.url, len);
+        free(intervention.url);
 
         /**
          * Not sure if it sane to do this indepent of the phase
@@ -145,17 +160,19 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
          *
          */
         ngx_http_clear_location(r);
-        ngx_str_t a = ngx_string("");
-
-        a.data = (unsigned char *)intervention.url;
-        a.len = strlen(intervention.url);
-
-        ngx_table_elt_t *location = NULL;
         location = ngx_list_push(&r->headers_out.headers);
+        if (location == NULL) {
+            return NGX_HTTP_INTERNAL_SERVER_ERROR;
+        }
         ngx_str_set(&location->key, "Location");
-        location->value = a;
+        location->value.data = url;
+        location->value.len = len;
+#if defined(nginx_version) && nginx_version >= 1023000
+        location->next = NULL;
+#endif
         r->headers_out.location = location;
         r->headers_out.location->hash = 1;
+        ctx->intervention_redirect = 1;
         return intervention.status;
     }
 
