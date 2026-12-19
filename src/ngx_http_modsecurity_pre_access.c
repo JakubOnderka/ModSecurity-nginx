@@ -29,10 +29,6 @@ ngx_http_modsecurity_request_read(ngx_http_request_t *r)
 
     ctx = ngx_http_get_module_ctx(r, ngx_http_modsecurity_module);
 
-#if defined(nginx_version) && nginx_version >= 8011
-    r->main->count--;
-#endif
-
     if (ctx->waiting_more_body)
     {
         ctx->waiting_more_body = 0;
@@ -65,9 +61,17 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
     }
 
     if (ctx->waiting_more_body == 1) {
-        dd("waiting for more data before proceed. / count: %d",
+        /*
+         * Only the post handler can normally resume the phases while the body
+         * is pending.  Re-entry here means nginx rejected the read and will
+         * not invoke it, for example on an error_page or post_action pass.
+         */
+        dd("request body read failed before the post handler. / count: %d",
             r->main->count);
-        return NGX_DONE;
+        ctx->waiting_more_body = 0;
+        ctx->request_body_processed = 1;
+
+        return NGX_DECLINED;
     }
 
     if (ctx->body_requested == 0) {
@@ -87,6 +91,15 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
 
             return rc;
         }
+
+        /*
+         * Release the reference acquired by ngx_http_read_client_request_body()
+         * here.  nginx may reject the body without calling the post handler.
+         */
+#if defined(nginx_version) && nginx_version >= 8011
+        r->main->count--;
+#endif
+
         if (rc == NGX_AGAIN) {
             dd("nginx is asking us to wait for more data.");
             ctx->waiting_more_body = 1;
