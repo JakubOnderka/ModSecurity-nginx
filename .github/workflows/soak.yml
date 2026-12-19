@@ -50,8 +50,8 @@ jobs:
 
       - name: Fetch dependencies
         env:
-          MODSECURITY_VERSION: 3.0.17
-          NGINX_VERSION: 1.31.8
+          MODSECURITY_VERSION: 3.0.18
+          NGINX_VERSION: 1.31.11
           PCRE2_VERSION: 10.49
         run: |
           curl --fail --fail-early --location --retry 5 --retry-delay 2 --connect-timeout 15 --max-time 120 \
