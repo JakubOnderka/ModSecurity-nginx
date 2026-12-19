@@ -74,6 +74,22 @@ func TestMakeNginxConfigHasMemoryAndSpillWorkloadSettings(t *testing.T) {
 	}
 }
 
+func TestMakeNginxConfigWithPartialInspectionLimit(t *testing.T) {
+	config := makeNginxConfig(18080, "127.0.0.1:18081", "/tmp/body-temp", options{
+		bodyBufferSize:  16384,
+		maxBodySize:     8388608,
+		inspectionLimit: 32768,
+	})
+	for _, expected := range []string{
+		"client_max_body_size 8388608;",
+		"SecRequestBodyLimit 32768\nSecRequestBodyLimitAction ProcessPartial",
+	} {
+		if !strings.Contains(config, expected) {
+			t.Errorf("generated config missing %q", expected)
+		}
+	}
+}
+
 func TestLoadPhase(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)

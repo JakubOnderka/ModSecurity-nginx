@@ -29,18 +29,19 @@ const bodyMarker = "MODSECURITY-BENCH-MARKER"
 var errUpstreamExited = errors.New("upstream exited before becoming ready")
 
 type options struct {
-	baseline       string
-	candidate      string
-	bodySizes      string
-	bodyBufferSize int
-	maxBodySize    int
-	duration       time.Duration
-	warmup         time.Duration
-	requestTimeout time.Duration
-	concurrency    int
-	rounds         int
-	serverCPU      string
-	upstreamCPU    string
+	baseline        string
+	candidate       string
+	bodySizes       string
+	bodyBufferSize  int
+	maxBodySize     int
+	inspectionLimit int
+	duration        time.Duration
+	warmup          time.Duration
+	requestTimeout  time.Duration
+	concurrency     int
+	rounds          int
+	serverCPU       string
+	upstreamCPU     string
 }
 
 type metadata struct {
@@ -165,6 +166,7 @@ func run() error {
 			"body_sizes":              opts.bodySizes,
 			"client_body_buffer_size": strconv.Itoa(opts.bodyBufferSize),
 			"max_body_size":           strconv.Itoa(opts.maxBodySize),
+			"inspection_body_limit":   strconv.Itoa(opts.inspectionLimit),
 			"duration":                opts.duration.String(),
 			"warmup":                  opts.warmup.String(),
 			"request_timeout":         opts.requestTimeout.String(),
@@ -215,6 +217,9 @@ func run() error {
 			}
 			for _, bodySize := range sizes {
 				body := makePayload(bodySize)
+				if opts.inspectionLimit > 0 {
+					copy(body, bodyMarker)
+				}
 				if err := verifyBodyModes(server.port, body); err != nil {
 					server.stop()
 					return fmt.Errorf("verify %s body size %d: %w", binary.Name, bodySize, err)
@@ -279,6 +284,7 @@ func parseFlags() options {
 	flag.StringVar(&opts.bodySizes, "body-sizes", "8192,65536,1048576", "comma-separated request body sizes in bytes")
 	flag.IntVar(&opts.bodyBufferSize, "client-body-buffer-size", 16384, "nginx client_body_buffer_size in bytes")
 	flag.IntVar(&opts.maxBodySize, "max-body-size", 8388608, "nginx and ModSecurity request body limit in bytes")
+	flag.IntVar(&opts.inspectionLimit, "inspection-body-limit", 0, "optional ModSecurity ProcessPartial limit in bytes (0 uses max-body-size)")
 	flag.DurationVar(&opts.duration, "duration", 5*time.Second, "measurement duration per case")
 	flag.DurationVar(&opts.warmup, "warmup", time.Second, "warmup duration per case")
 	flag.DurationVar(&opts.requestTimeout, "request-timeout", 30*time.Second, "timeout for each HTTP request")
@@ -305,6 +311,10 @@ func validateOptions(opts options) error {
 	}
 	if opts.bodyBufferSize <= 0 || opts.maxBodySize <= 0 {
 		return errors.New("body buffer and maximum body size must be positive")
+	}
+	if opts.inspectionLimit < 0 || opts.inspectionLimit > opts.maxBodySize ||
+		(opts.inspectionLimit > 0 && opts.inspectionLimit < len(bodyMarker)) {
+		return fmt.Errorf("inspection body limit must be zero or between %d and the maximum body size", len(bodyMarker))
 	}
 	if opts.duration <= 0 || opts.warmup < 0 || opts.requestTimeout <= 0 {
 		return errors.New("duration and request timeout must be positive; warmup cannot be negative")
@@ -497,14 +507,20 @@ func startNginx(binary, upstream string, opts options, workDir string, round int
 }
 
 func makeNginxConfig(port int, upstream, bodyTemp string, opts options) string {
+	limit := opts.maxBodySize
+	action := ""
+	if opts.inspectionLimit > 0 {
+		limit = opts.inspectionLimit
+		action = "\nSecRequestBodyLimitAction ProcessPartial"
+	}
 	rules := fmt.Sprintf(`SecRuleEngine On
 SecRequestBodyAccess On
-SecRequestBodyLimit %d
-SecRule REQUEST_BODY "@contains %s" "id:100001,phase:request,pass,nolog"`, opts.maxBodySize, bodyMarker)
+SecRequestBodyLimit %d%s
+SecRule REQUEST_BODY "@contains %s" "id:100001,phase:request,pass,nolog"`, limit, action, bodyMarker)
 	denyRules := fmt.Sprintf(`SecRuleEngine On
 SecRequestBodyAccess On
-SecRequestBodyLimit %d
-SecRule REQUEST_BODY "@contains %s" "id:100002,phase:request,deny,log,status:403"`, opts.maxBodySize, bodyMarker)
+SecRequestBodyLimit %d%s
+SecRule REQUEST_BODY "@contains %s" "id:100002,phase:request,deny,log,status:403"`, limit, action, bodyMarker)
 
 	return fmt.Sprintf(`worker_processes 1;
 daemon off;
