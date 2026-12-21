@@ -429,6 +429,14 @@ char *ngx_conf_set_transaction_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf
 
 static ngx_command_t ngx_http_modsecurity_commands[] =  {
   {
+    ngx_string("modsecurity_rules_inherit"),
+    NGX_HTTP_LOC_CONF|NGX_HTTP_SRV_CONF|NGX_CONF_FLAG,
+    ngx_conf_set_flag_slot,
+    NGX_HTTP_LOC_CONF_OFFSET,
+    offsetof(ngx_http_modsecurity_conf_t, rules_inherit),
+    NULL
+  },
+  {
     ngx_string("modsecurity"),
     NGX_HTTP_LOC_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_MAIN_CONF|NGX_CONF_FLAG,
     ngx_conf_set_flag_slot,
@@ -685,6 +693,7 @@ ngx_http_modsecurity_create_conf(ngx_conf_t *cf)
     conf->pool = cf->pool;
     conf->transaction_id = NGX_CONF_UNSET_PTR;
     conf->error_log = NGX_CONF_UNSET;
+    conf->rules_inherit = NGX_CONF_UNSET;
 
     dd ("conf created at: '%p'", conf);
 
@@ -721,8 +730,14 @@ ngx_http_modsecurity_merge_conf(ngx_conf_t *cf, void *parent, void *child)
         return NGX_CONF_ERROR;
     }
 
-    /* Blocks without local rules can share the immutable inherited RulesSet. */
-    if (c->rules_set == NULL) {
+    if (c->rules_inherit == 0) {
+        if (c->rules_set == NULL
+            && ngx_http_modsecurity_own_rules_set(cf, c) != NGX_OK)
+        {
+            return NGX_CONF_ERROR;
+        }
+    } else if (c->rules_set == NULL) {
+        /* Blocks without local rules share the immutable inherited RulesSet. */
         c->rules_set = p->rules_set;
     } else {
 #if defined(MODSECURITY_DDEBUG) && (MODSECURITY_DDEBUG)
