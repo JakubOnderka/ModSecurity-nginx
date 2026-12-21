@@ -361,42 +361,6 @@ ngx_conf_set_rules_file(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 }
 
 
-char *
-ngx_conf_set_rules_remote(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
-{
-    int                                res;
-    ngx_str_t                         *value;
-    const char                        *error;
-    const char                        *rules_remote_key, *rules_remote_server;
-    ngx_http_modsecurity_conf_t       *mcf = conf;
-    ngx_http_modsecurity_main_conf_t  *mmcf;
-
-    value = cf->args->elts;
-    rules_remote_key = ngx_str_to_char(value[1], cf->pool);
-    rules_remote_server = ngx_str_to_char(value[2], cf->pool);
-
-    if (rules_remote_key == NULL || rules_remote_server == NULL) {
-        return NGX_CONF_ERROR;
-    }
-
-    if (ngx_http_modsecurity_own_rules_set(cf, mcf) != NGX_OK) {
-        return NGX_CONF_ERROR;
-    }
-
-    res = msc_rules_add_remote(mcf->rules_set, rules_remote_key, rules_remote_server, &error);
-
-    if (res < 0) {
-        ngx_http_modsecurity_handle_error(cf, error);
-        return NGX_CONF_ERROR;
-    }
-
-    mmcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_modsecurity_module);
-    mmcf->rules_remote += res;
-
-    return NGX_CONF_OK;
-}
-
-
 char *ngx_conf_set_transaction_id(ngx_conf_t *cf, ngx_command_t *cmd, void *conf) {
     ngx_str_t                         *value;
     ngx_http_complex_value_t           cv;
@@ -456,14 +420,6 @@ static ngx_command_t ngx_http_modsecurity_commands[] =  {
     ngx_string("modsecurity_rules_file"),
     NGX_HTTP_LOC_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_MAIN_CONF|NGX_CONF_TAKE1,
     ngx_conf_set_rules_file,
-    NGX_HTTP_LOC_CONF_OFFSET,
-    0,
-    NULL
-  },
-  {
-    ngx_string("modsecurity_rules_remote"),
-    NGX_HTTP_LOC_CONF|NGX_HTTP_SRV_CONF|NGX_HTTP_MAIN_CONF|NGX_CONF_TAKE2,
-    ngx_conf_set_rules_remote,
     NGX_HTTP_LOC_CONF_OFFSET,
     0,
     NULL
@@ -609,7 +565,6 @@ ngx_http_modsecurity_create_main_conf(ngx_conf_t *cf)
      *     conf->pool = NULL;
      *     conf->rules_inline = 0;
      *     conf->rules_file = 0;
-     *     conf->rules_remote = 0;
      */
     conf = (ngx_http_modsecurity_main_conf_t *) ngx_pcalloc(cf->pool,
                                     sizeof(ngx_http_modsecurity_main_conf_t));
@@ -654,9 +609,9 @@ ngx_http_modsecurity_init_main_conf(ngx_conf_t *cf, void *conf)
     mmcf = (ngx_http_modsecurity_main_conf_t *) conf;
 
     ngx_log_error(NGX_LOG_NOTICE, cf->log, 0,
-                  "%s (rules loaded inline/local/remote: %ui/%ui/%ui)",
+                  "%s (rules loaded inline/local: %ui/%ui)",
                   MODSECURITY_NGINX_WHOAMI, mmcf->rules_inline,
-                  mmcf->rules_file, mmcf->rules_remote);
+                  mmcf->rules_file);
     ngx_log_error(NGX_LOG_NOTICE, cf->log, 0,
                   "libmodsecurity3 version %s.%s.%s",
                   MODSECURITY_MAJOR, MODSECURITY_MINOR, MODSECURITY_PATCHLEVEL);

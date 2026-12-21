@@ -87,27 +87,6 @@ server {
 }
 ```
 
-modsecurity_rules_remote
-------------------------
-**syntax:** *modsecurity_rules_remote &lt;key&gt; &lt;URL to rules&gt;*
-
-**context:** *http, server, location*
-
-**default:** *no*
-
-Specifies from where (on the internet) a modsecurity configuration file will be downloaded.
-It also specifies the key that will be used to authenticate to that server:
-
-```nginx
-server {
-    modsecurity on;
-    location / {
-        root /var/www/html;
-        modsecurity_rules_remote my-server-key https://my-own-server/rules/download;
-    }
-}
-```
-
 modsecurity_rules_inherit
 -------------------------
 **syntax:** *modsecurity_rules_inherit on | off*
