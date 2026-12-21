@@ -105,6 +105,7 @@ typedef struct {
 
     ngx_flag_t                 enable;
     ngx_flag_t                 error_log;
+    ngx_flag_t                 rules_inherit;
 
     ngx_http_complex_value_t  *transaction_id;
 } ngx_http_modsecurity_conf_t;

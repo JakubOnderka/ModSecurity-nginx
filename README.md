@@ -108,6 +108,43 @@ server {
 }
 ```
 
+modsecurity_rules_inherit
+-------------------------
+**syntax:** *modsecurity_rules_inherit on | off*
+
+**context:** *server, location*
+
+**default:** *on*
+
+Controls whether rules and ModSecurity settings from the immediate parent
+context are merged into this context. With `off`, only rules and settings
+declared in this context are used; if none are declared, the ruleset is empty.
+This setting applies only to the context where it is declared. Its child
+locations inherit that context's rules normally unless they also set it to
+`off`. Other connector settings, including `modsecurity on | off`, are
+inherited independently.
+
+For example, load CRS v3 once for most servers and use a separate CRS v4
+configuration for a test server:
+
+```nginx
+http {
+    modsecurity on;
+    modsecurity_rules_file /etc/modsecurity/crs3.conf;
+
+    server {
+        server_name test.example.com;
+        modsecurity_rules_inherit off;
+        modsecurity_rules_file /etc/modsecurity/crs4-detection.conf;
+    }
+}
+```
+
+`crs4-detection.conf` must include its own ModSecurity configuration with
+`SecRuleEngine DetectionOnly`, the CRS v4 setup file, and the CRS v4 rules.
+The parent rules and settings are not applied. The directive does not itself
+enable ModSecurity or set the rule engine mode.
+
 modsecurity_rules
 -----------------
 **syntax:** *modsecurity_rules &lt;modsecurity rule&gt;*
