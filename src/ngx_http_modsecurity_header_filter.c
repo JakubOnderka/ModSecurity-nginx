@@ -524,7 +524,7 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
         && r->headers_out.status != NGX_HTTP_NOT_MODIFIED)
     {
         ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
-                      "ModSecurity: response body not inspected, "
+                      "modsecurity: response body not inspected, "
                       "Content-Encoding is \"%V\"", &encoding->value);
     }
 

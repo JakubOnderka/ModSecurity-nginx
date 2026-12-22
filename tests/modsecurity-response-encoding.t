@@ -219,7 +219,7 @@ sub matched {
 
 sub skipped {
 	my ($log, $uri) = @_;
-	my @l = $log =~ /ModSecurity: response body not inspected, Content-Encoding is "[^"]*"[^\n]*request: "[A-Z]+ \Q$uri\E /g;
+	my @l = $log =~ /modsecurity: response body not inspected, Content-Encoding is "[^"]*"[^\n]*request: "[A-Z]+ \Q$uri\E /g;
 	return scalar @l;
 }
 

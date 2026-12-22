@@ -95,7 +95,7 @@ like(http("GET /page HTTP/1.0\r\nHost: localhost\r\nAccept-Encoding: gzip\r\n\r\
 $log = $t->read_file('error.log');
 my @n = $log =~ /\[id "911"\]/g;
 is(scalar @n, 1, 'gzip_static: rule not matched');
-@n = $log =~ /ModSecurity: response body not inspected, Content-Encoding is "gzip"/g;
+@n = $log =~ /modsecurity: response body not inspected, Content-Encoding is "gzip"/g;
 is(scalar @n, 1, 'gzip_static: logged once as not inspected');
 
 ###############################################################################
