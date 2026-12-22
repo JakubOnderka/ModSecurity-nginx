@@ -24,6 +24,37 @@
 
 static ngx_http_output_body_filter_pt ngx_http_next_body_filter;
 
+static ngx_int_t
+ngx_http_modsecurity_drop_body(ngx_http_request_t *r, ngx_chain_t *in)
+{
+    ngx_chain_t *chain;
+
+    for (chain = in; chain != NULL; chain = chain->next) {
+        chain->buf->pos = chain->buf->last;
+        chain->buf->file_pos = chain->buf->file_last;
+    }
+
+    if (r->connection->buffered) {
+        return ngx_http_next_body_filter(r, NULL);
+    }
+
+    return NGX_OK;
+}
+
+
+static void
+ngx_http_modsecurity_header_only_after_page(ngx_http_request_t *r)
+{
+    /* Stop eligible handlers after a delayed 412 page replaces their response. */
+    if (r->filter_finalize
+        && r->headers_out.status == NGX_HTTP_PRECONDITION_FAILED
+        && (r->content_handler == NULL || ngx_http_modsecurity_cache_hit(r)))
+    {
+        r->header_only = 1;
+    }
+}
+
+
 ngx_int_t
 ngx_http_modsecurity_body_filter_init(void)
 {
@@ -41,6 +72,7 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
     ngx_http_modsecurity_ctx_t  *ctx;
     ngx_http_modsecurity_conf_t *mcf;
     ngx_uint_t                   last_buf = 0;
+    ngx_int_t                    rc;
     int                          ret;
 
     if (in == NULL) {
@@ -62,20 +94,35 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
     }
 
     if (ctx->response_replaced) {
-        for (chain = in; chain != NULL; chain = chain->next) {
-            buf = chain->buf;
-            buf->pos = buf->last;
-            buf->file_pos = buf->file_last;
-        }
-
-        if (r->connection->buffered) {
-            return ngx_http_next_body_filter(r, NULL);
-        }
-
-        return NGX_OK;
+        return ngx_http_modsecurity_drop_body(r, in);
     }
 
-    if (ctx->modsec_transaction == NULL || ctx->intervention_triggered) {
+    if (ctx->intervention_triggered) {
+        if (ctx->intervention_page_sent) {
+            return ngx_http_modsecurity_drop_body(r, in);
+        }
+
+        for (chain = in; chain != NULL; chain = chain->next) {
+            if (chain->buf->last_buf) {
+                ctx->intervention_page_sent = 1;
+                break;
+            }
+        }
+
+        rc = ngx_http_next_body_filter(r, in);
+
+        if (ctx->intervention_page_sent) {
+            ngx_http_modsecurity_header_only_after_page(r);
+        }
+
+        return rc;
+    }
+
+    if (ctx->response_body_processed) {
+        return ngx_http_modsecurity_drop_body(r, in);
+    }
+
+    if (ctx->modsec_transaction == NULL) {
         return ngx_http_next_body_filter(r, in);
     }
 
@@ -87,6 +134,7 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
                 buf->pos, buf->last - buf->pos);
             ret = ngx_http_modsecurity_process_intervention(ctx, r);
             if (ret > 0) {
+                ctx->intervention_triggered = 1;
                 return ngx_http_filter_finalize_request(r,
                     &ngx_http_modsecurity_module, ret);
             }
@@ -98,11 +146,14 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
         }
 
         msc_process_response_body(ctx->modsec_transaction);
+        ctx->response_body_processed = 1;
         ret = ngx_http_modsecurity_process_intervention(ctx, r);
         if (ret > 0) {
+            ctx->intervention_triggered = 1;
             return ret;
         }
         if (ret < 0) {
+            ctx->intervention_triggered = 1;
             return ngx_http_filter_finalize_request(r,
                 &ngx_http_modsecurity_module, NGX_HTTP_INTERNAL_SERVER_ERROR);
         }
@@ -111,5 +162,11 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
         dd("buffer was not fully loaded! ctx: %p", ctx);
     }
 
-    return ngx_http_next_body_filter(r, in);
+    rc = ngx_http_next_body_filter(r, in);
+
+    if (last_buf) {
+        ngx_http_modsecurity_header_only_after_page(r);
+    }
+
+    return rc;
 }

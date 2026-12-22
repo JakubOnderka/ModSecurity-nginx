@@ -85,6 +85,10 @@ typedef struct {
      * could not be flushed immediately, so the original body must be dropped.
      */
     unsigned response_replaced:1;
+    /* The one-shot response-body phase ran; later body data cannot be inspected. */
+    unsigned response_body_processed:1;
+    /* The intervention page ended; later body data is past the response. */
+    unsigned intervention_page_sent:1;
     ngx_uint_t status; // status code from modsecurity
 } ngx_http_modsecurity_ctx_t;
 
@@ -125,6 +129,7 @@ ngx_int_t ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *i
 /* ngx_http_modsecurity_header_filter.c */
 ngx_int_t ngx_http_modsecurity_header_filter_init(void);
 ngx_int_t ngx_http_modsecurity_header_filter(ngx_http_request_t *r);
+ngx_uint_t ngx_http_modsecurity_cache_hit(ngx_http_request_t *r);
 
 /* ngx_http_modsecurity_log.c */
 void ngx_http_modsecurity_log(void *log, const void* data);
