@@ -126,7 +126,7 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
     for (chain = in; chain != NULL; chain = chain->next) {
         buf = chain->buf;
 
-        if (buf->pos != buf->last) {
+        if (buf->pos != buf->last && !ctx->response_body_encoded) {
             msc_append_response_body(ctx->modsec_transaction,
                 buf->pos, buf->last - buf->pos);
             ret = ngx_http_modsecurity_process_intervention(ctx, r);

@@ -237,6 +237,100 @@ ngx_http_modsecurity_header_filter_init(void)
 }
 
 
+static ngx_table_elt_t *
+ngx_http_modsecurity_encoded_response_header(ngx_table_elt_t *h)
+{
+    u_char           *p, *last, *start;
+    ngx_str_t        *c;
+
+    static ngx_str_t  codings[] = {
+        ngx_string("gzip"),
+        ngx_string("x-gzip"),
+        ngx_string("deflate"),
+        ngx_string("br"),
+        ngx_string("zstd"),
+        ngx_string("dcb"),
+        ngx_string("dcz"),
+        ngx_string("pack200-gzip"),
+        ngx_string("compress"),
+        ngx_string("x-compress"),
+        ngx_null_string
+    };
+
+    p = h->value.data;
+    last = p + h->value.len;
+
+    while (p < last) {
+
+        while (p < last && (*p == ' ' || *p == '\t' || *p == ',')) {
+            p++;
+        }
+
+        start = p;
+
+        while (p < last && *p != ' ' && *p != '\t' && *p != ',') {
+            p++;
+        }
+
+        for (c = codings; c->len; c++) {
+            if ((size_t) (p - start) == c->len
+                && ngx_strncasecmp(start, c->data, c->len) == 0)
+            {
+                return h;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+
+static ngx_table_elt_t *
+ngx_http_modsecurity_response_encoding(ngx_http_request_t *r)
+{
+    ngx_uint_t        i;
+    ngx_list_part_t  *part;
+    ngx_table_elt_t  *h;
+
+    h = r->headers_out.content_encoding;
+    if (h != NULL && h->hash != 0
+        && ngx_http_modsecurity_encoded_response_header(h) != NULL)
+    {
+        return h;
+    }
+
+    part = &r->headers_out.headers.part;
+    h = part->elts;
+
+    for (i = 0; /* void */; i++) {
+
+        if (i >= part->nelts) {
+            if (part->next == NULL) {
+                break;
+            }
+
+            part = part->next;
+            h = part->elts;
+            i = 0;
+        }
+
+        if (h[i].hash == 0
+            || h[i].key.len != sizeof("Content-Encoding") - 1
+            || ngx_strncasecmp(h[i].key.data, (u_char *) "Content-Encoding",
+                               sizeof("Content-Encoding") - 1) != 0)
+        {
+            continue;
+        }
+
+        if (ngx_http_modsecurity_encoded_response_header(&h[i]) != NULL) {
+            return &h[i];
+        }
+    }
+
+    return NULL;
+}
+
+
 ngx_int_t
 ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
 {
@@ -249,6 +343,7 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
     ngx_int_t rc;
     ngx_uint_t status;
     char *http_response_ver;
+    ngx_table_elt_t *encoding;
 
     mcf = ngx_http_get_module_loc_conf(r, ngx_http_modsecurity_module);
     if (mcf == NULL || mcf->enable != 1) {
@@ -297,7 +392,15 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
      *
      * FIXME: I don't see a reason to keep it `1' when SecResponseBody is disabled.
      */
-    r->filter_need_in_memory = 1;
+    encoding = ngx_http_modsecurity_response_encoding(r);
+
+    if (encoding != NULL) {
+        /* the library would only see compressed bytes; leave the body out */
+        ctx->response_body_encoded = 1;
+
+    } else {
+        r->filter_need_in_memory = 1;
+    }
 
     ctx->processed = 1;
     /*
@@ -408,6 +511,21 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
         ngx_http_modsecurity_log_handler(r);
         ngx_http_modsecurity_cleanup(ctx);
         return ngx_http_next_header_filter(r);
+    }
+
+    /*
+     * header_only for HEAD, 204 and 304 is set by the header filters that
+     * run after this one
+     */
+    if (encoding != NULL
+        && !r->header_only
+        && r->method != NGX_HTTP_HEAD
+        && r->headers_out.status != NGX_HTTP_NO_CONTENT
+        && r->headers_out.status != NGX_HTTP_NOT_MODIFIED)
+    {
+        ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
+                      "modsecurity: response body not inspected, "
+                      "Content-Encoding is \"%V\"", &encoding->value);
     }
 
     /*
