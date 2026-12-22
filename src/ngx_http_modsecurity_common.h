@@ -87,6 +87,7 @@ typedef struct {
     unsigned response_replaced:1;
     /* The one-shot response-body phase ran; later body data cannot be inspected. */
     unsigned response_body_processed:1;
+    unsigned response_body_encoded:1;
     /* The intervention page ended; later body data is past the response. */
     unsigned intervention_page_sent:1;
     ngx_uint_t status; // status code from modsecurity
