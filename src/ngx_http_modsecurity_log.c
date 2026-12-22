@@ -15,11 +15,6 @@
 
 #include <ngx_config.h>
 
-#ifndef MODSECURITY_DDEBUG
-#define MODSECURITY_DDEBUG 0
-#endif
-#include "ddebug.h"
-
 #include "ngx_http_modsecurity_common.h"
 
 
@@ -41,14 +36,17 @@ ngx_http_modsecurity_log_handler(ngx_http_request_t *r)
 {
     ngx_http_modsecurity_ctx_t   *ctx;
 
-    dd("catching a new _log_ phase handler");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: entering log phase");
 
     ctx = ngx_http_modsecurity_get_module_ctx(r);
 
-    dd("recovering ctx: %p", ctx);
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: log phase, recovering ctx: %p", ctx);
 
     if (ctx == NULL) {
-        dd("ModSecurity not enabled or an error occured");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: log phase has no context");
         return NGX_OK;
     }
 
@@ -57,7 +55,8 @@ ngx_http_modsecurity_log_handler(ngx_http_request_t *r)
         return NGX_OK;
     }
 
-    dd("calling msc_process_logging for %p", ctx);
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: processing logging for %p", ctx);
     msc_process_logging(ctx->modsec_transaction);
 
     return NGX_OK;

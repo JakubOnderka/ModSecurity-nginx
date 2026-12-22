@@ -15,11 +15,6 @@
 
 #include <ngx_config.h>
 
-#ifndef MODSECURITY_DDEBUG
-#define MODSECURITY_DDEBUG 0
-#endif
-#include "ddebug.h"
-
 #include "ngx_http_modsecurity_common.h"
 
 static ngx_http_output_body_filter_pt ngx_http_next_body_filter;
@@ -86,10 +81,12 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
 
     ctx = ngx_http_get_module_ctx(r, ngx_http_modsecurity_module);
 
-    dd("body filter, recovering ctx: %p", ctx);
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: body filter, recovering ctx: %p", ctx);
 
     if (ctx == NULL) {
-        dd("ModSecurity not enabled or an error occurred");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: body filter has no context");
         return ngx_http_next_body_filter(r, in);
     }
 
@@ -159,7 +156,9 @@ ngx_http_modsecurity_body_filter(ngx_http_request_t *r, ngx_chain_t *in)
         }
     }
     if (!last_buf) {
-        dd("buffer was not fully loaded! ctx: %p", ctx);
+        ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: response body buffer is incomplete, "
+                       "ctx: %p", ctx);
     }
 
     rc = ngx_http_next_body_filter(r, in);

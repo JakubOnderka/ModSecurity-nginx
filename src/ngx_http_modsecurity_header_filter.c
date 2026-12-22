@@ -15,11 +15,6 @@
 
 #include <ngx_config.h>
 
-#ifndef MODSECURITY_DDEBUG
-#define MODSECURITY_DDEBUG 0
-#endif
-#include "ddebug.h"
-
 #include "ngx_http_modsecurity_common.h"
 
 static ngx_http_output_header_filter_pt ngx_http_next_header_filter;
@@ -271,11 +266,13 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
 
     ctx = ngx_http_modsecurity_get_module_ctx(r);
 
-    dd("header filter, recovering ctx: %p", ctx);
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: header filter, recovering ctx: %p", ctx);
 
     if (ctx == NULL)
     {
-        dd("ModSecurity not enabled or an error occured");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: header filter has no context");
         return ngx_http_next_header_filter(r);
     }
 
@@ -290,7 +287,8 @@ ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
         /*
          * FIXME: verify if this request is already processed.
          */
-        dd("Already processed... going to the next header...");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: response headers already processed");
         return ngx_http_next_header_filter(r);
     }
 

@@ -15,11 +15,6 @@
 
 #include <ngx_config.h>
 
-#ifndef MODSECURITY_DDEBUG
-#define MODSECURITY_DDEBUG 0
-#endif
-#include "ddebug.h"
-
 #include "ngx_http_modsecurity_common.h"
 #include <ngx_core.h>
 #include <ngx_http.h>
@@ -55,7 +50,6 @@ ngx_inline char *ngx_str_to_char(ngx_str_t a, ngx_pool_t *p)
 
     str = ngx_pnalloc(p, a.len+1);
     if (str == NULL) {
-        dd("failed to allocate memory to convert space ngx_string to C string");
         return NULL;
     }
     ngx_memcpy(str, a.data, a.len);
@@ -91,10 +85,12 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
     intervention.disruptive = 0;
     ngx_http_modsecurity_conf_t  *mcf;
 
-    dd("processing intervention");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: processing intervention");
 
     if (msc_intervention(ctx->modsec_transaction, &intervention) == 0) {
-        dd("nothing to do");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: no intervention");
         return NGX_OK;
     }
 
@@ -144,10 +140,14 @@ ngx_http_modsecurity_process_intervention(ngx_http_modsecurity_ctx_t *ctx, ngx_h
         msc_update_status_code(ctx->modsec_transaction, intervention.status);
 
         if (r->header_sent) {
-            dd("Headers are already sent. Cannot perform the redirection at this point.");
+            ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                           "modsecurity: cannot apply intervention after "
+                           "headers were sent");
             return -1;
         }
-        dd("intervention -- returning code: %d", intervention.status);
+        ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: intervention status: %d",
+                       intervention.status);
         return intervention.status;
     }
     return NGX_OK;
@@ -182,7 +182,8 @@ ngx_http_modsecurity_create_ctx(ngx_http_request_t *r)
 
     ctx = ngx_pcalloc(r->pool, sizeof(ngx_http_modsecurity_ctx_t));
     if (ctx == NULL) {
-        dd("failed to allocate memory for the context.");
+        ngx_log_error(NGX_LOG_ALERT, r->connection->log, 0,
+                      "modsecurity: failed to allocate request context");
         return NULL;
     }
 
@@ -191,7 +192,9 @@ ngx_http_modsecurity_create_ctx(ngx_http_request_t *r)
     mmcf = ngx_http_get_module_main_conf(r, ngx_http_modsecurity_module);
     mcf = ngx_http_get_module_loc_conf(r, ngx_http_modsecurity_module);
 
-    dd("creating transaction with the following rules: '%p' -- ms: '%p'", mcf->rules_set, mmcf->modsec);
+    ngx_log_debug2(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: creating transaction, rules: %p, "
+                   "instance: %p", mcf->rules_set, mmcf->modsec);
 
     // if logging to error log is disabled, log will be NULL and nothing will be logged by `ngx_http_modsecurity_log`
     if (mcf->error_log) {
@@ -209,15 +212,18 @@ ngx_http_modsecurity_create_ctx(ngx_http_request_t *r)
     }
 
     if (ctx->modsec_transaction == NULL) {
-        dd("failed to create new transaction");
+        ngx_log_error(NGX_LOG_ALERT, r->connection->log, 0,
+                      "modsecurity: failed to create transaction");
         return NULL;
     }
 
-    dd("transaction created");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: transaction created");
 
     cln = ngx_pool_cleanup_add(r->pool, 0);
     if (cln == NULL) {
-        dd("failed to create the ModSecurity context cleanup");
+        ngx_log_error(NGX_LOG_ALERT, r->connection->log, 0,
+                      "modsecurity: failed to add transaction cleanup");
         msc_transaction_cleanup(ctx->modsec_transaction);
         return NULL;
     }
@@ -487,7 +493,8 @@ ngx_http_modsecurity_init(ngx_conf_t *cf)
     cmcf = ngx_http_conf_get_module_main_conf(cf, ngx_http_core_module);
     if (cmcf == NULL)
     {
-        dd("We are not sure how this returns, NGINX doesn't seem to think it will ever be null");
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "modsecurity: core main configuration is missing");
         return NGX_ERROR;
     }
     /**
@@ -502,7 +509,9 @@ ngx_http_modsecurity_init(ngx_conf_t *cf)
     h_rewrite = ngx_array_push(&cmcf->phases[NGX_HTTP_REWRITE_PHASE].handlers);
     if (h_rewrite == NULL)
     {
-        dd("Not able to create a new NGX_HTTP_REWRITE_PHASE handle");
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "modsecurity: failed to register rewrite phase "
+                           "handler");
         return NGX_ERROR;
     }
     *h_rewrite = ngx_http_modsecurity_rewrite_handler;
@@ -517,7 +526,9 @@ ngx_http_modsecurity_init(ngx_conf_t *cf)
     h_preaccess = ngx_array_push(&cmcf->phases[NGX_HTTP_PREACCESS_PHASE].handlers);
     if (h_preaccess == NULL)
     {
-        dd("Not able to create a new NGX_HTTP_PREACCESS_PHASE handle");
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "modsecurity: failed to register preaccess phase "
+                           "handler");
         return NGX_ERROR;
     }
     *h_preaccess = ngx_http_modsecurity_pre_access_handler;
@@ -532,7 +543,8 @@ ngx_http_modsecurity_init(ngx_conf_t *cf)
     h_log = ngx_array_push(&cmcf->phases[NGX_HTTP_LOG_PHASE].handlers);
     if (h_log == NULL)
     {
-        dd("Not able to create a new NGX_HTTP_LOG_PHASE handle");
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "modsecurity: failed to register log phase handler");
         return NGX_ERROR;
     }
     *h_log = ngx_http_modsecurity_log_handler;
@@ -576,12 +588,16 @@ ngx_http_modsecurity_create_main_conf(ngx_conf_t *cf)
     /* Create our ModSecurity instance */
     conf->modsec = msc_init();
     if (conf->modsec == NULL) {
-        dd("failed to create the ModSecurity instance");
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "modsecurity: failed to create ModSecurity "
+                           "instance");
         return NULL;
     }
 
     cln = ngx_pool_cleanup_add(cf->pool, 0);
     if (cln == NULL) {
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "modsecurity: failed to add ModSecurity cleanup");
         msc_cleanup(conf->modsec);
         conf->modsec = NULL;
         return NULL;
@@ -596,7 +612,9 @@ ngx_http_modsecurity_create_main_conf(ngx_conf_t *cf)
     msc_set_connector_info(conf->modsec, MODSECURITY_NGINX_WHOAMI);
     msc_set_log_cb(conf->modsec, ngx_http_modsecurity_log);
 
-    dd ("main conf created at: '%p', instance is: '%p'", conf, conf->modsec);
+    ngx_log_debug2(NGX_LOG_DEBUG_CORE, cf->log, 0,
+                   "modsecurity: main conf: %p, instance: %p",
+                   conf, conf->modsec);
 
     return conf;
 }
@@ -630,7 +648,9 @@ ngx_http_modsecurity_create_conf(ngx_conf_t *cf)
 
     if (conf == NULL)
     {
-        dd("Failed to allocate space for ModSecurity configuration");
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "modsecurity: failed to allocate location "
+                           "configuration");
         return NGX_CONF_ERROR;
     }
 
@@ -650,7 +670,8 @@ ngx_http_modsecurity_create_conf(ngx_conf_t *cf)
     conf->error_log = NGX_CONF_UNSET;
     conf->rules_inherit = NGX_CONF_UNSET;
 
-    dd ("conf created at: '%p'", conf);
+    ngx_log_debug1(NGX_LOG_DEBUG_CORE, cf->log, 0,
+                   "modsecurity: location conf: %p", conf);
 
     return conf;
 }
@@ -661,18 +682,22 @@ ngx_http_modsecurity_merge_conf(ngx_conf_t *cf, void *parent, void *child)
 {
     ngx_http_modsecurity_conf_t *p = parent;
     ngx_http_modsecurity_conf_t *c = child;
-#if defined(MODSECURITY_DDEBUG) && (MODSECURITY_DDEBUG)
-    ngx_http_core_loc_conf_t *clcf = ngx_http_conf_get_module_loc_conf(cf, ngx_http_core_module);
+#if (NGX_DEBUG)
+    ngx_http_core_loc_conf_t *clcf;
 #endif
     int rules;
     const char *error = NULL;
 
-    dd("merging loc config [%s] - parent: '%p' child: '%p'",
-        ngx_str_to_char(clcf->name, cf->pool), parent,
-        child);
+#if (NGX_DEBUG)
+    clcf = ngx_http_conf_get_module_loc_conf(cf, ngx_http_core_module);
+    ngx_log_debug3(NGX_LOG_DEBUG_CORE, cf->log, 0,
+                   "modsecurity: merging location config \"%V\", "
+                   "parent: %p, child: %p", &clcf->name, parent, child);
 
-    dd("                  state - parent: '%d' child: '%d'",
-        (int) c->enable, (int) p->enable);
+    ngx_log_debug2(NGX_LOG_DEBUG_CORE, cf->log, 0,
+                   "modsecurity: parent enabled: %i, child enabled: %i",
+                   (ngx_int_t) p->enable, (ngx_int_t) c->enable);
+#endif
 
     ngx_conf_merge_value(c->enable, p->enable, 0);
     ngx_conf_merge_ptr_value(c->transaction_id, p->transaction_id, NULL);
@@ -695,12 +720,6 @@ ngx_http_modsecurity_merge_conf(ngx_conf_t *cf, void *parent, void *child)
         /* Blocks without local rules share the immutable inherited RulesSet. */
         c->rules_set = p->rules_set;
     } else {
-#if defined(MODSECURITY_DDEBUG) && (MODSECURITY_DDEBUG)
-        dd("PARENT RULES");
-        msc_rules_dump(p->rules_set);
-        dd("CHILD RULES");
-        msc_rules_dump(c->rules_set);
-#endif
         rules = msc_rules_merge(c->rules_set, p->rules_set, &error);
 
         if (rules < 0) {
@@ -708,10 +727,8 @@ ngx_http_modsecurity_merge_conf(ngx_conf_t *cf, void *parent, void *child)
             return NGX_CONF_ERROR;
         }
 
-#if defined(MODSECURITY_DDEBUG) && (MODSECURITY_DDEBUG)
-        dd("NEW CHILD RULES");
-        msc_rules_dump(c->rules_set);
-#endif
+        ngx_log_debug1(NGX_LOG_DEBUG_CORE, cf->log, 0,
+                       "modsecurity: merged %d rules", rules);
     }
 
     return NGX_CONF_OK;
@@ -725,8 +742,6 @@ ngx_http_modsecurity_cleanup_instance(void *data)
 
     mmcf = (ngx_http_modsecurity_main_conf_t *) data;
 
-    dd("deleting a main conf -- instance is: \"%p\"", mmcf->modsec);
-
     msc_cleanup(mmcf->modsec);
 }
 
@@ -737,8 +752,6 @@ ngx_http_modsecurity_cleanup_rules(void *data)
     ngx_http_modsecurity_conf_t  *mcf;
 
     mcf = (ngx_http_modsecurity_conf_t *) data;
-
-    dd("deleting a loc conf -- RuleSet is: \"%p\"", mcf->rules_set);
 
     msc_rules_cleanup(mcf->rules_set);
 }
