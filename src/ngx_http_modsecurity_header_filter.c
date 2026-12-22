@@ -238,13 +238,10 @@ ngx_http_modsecurity_header_filter_init(void)
 
 
 static ngx_table_elt_t *
-ngx_http_modsecurity_response_encoding(ngx_http_request_t *r)
+ngx_http_modsecurity_encoded_response_header(ngx_table_elt_t *h)
 {
     u_char           *p, *last, *start;
     ngx_str_t        *c;
-    ngx_uint_t        i;
-    ngx_list_part_t  *part;
-    ngx_table_elt_t  *h;
 
     static ngx_str_t  codings[] = {
         ngx_string("gzip"),
@@ -259,6 +256,48 @@ ngx_http_modsecurity_response_encoding(ngx_http_request_t *r)
         ngx_string("x-compress"),
         ngx_null_string
     };
+
+    p = h->value.data;
+    last = p + h->value.len;
+
+    while (p < last) {
+
+        while (p < last && (*p == ' ' || *p == '\t' || *p == ',')) {
+            p++;
+        }
+
+        start = p;
+
+        while (p < last && *p != ' ' && *p != '\t' && *p != ',') {
+            p++;
+        }
+
+        for (c = codings; c->len; c++) {
+            if ((size_t) (p - start) == c->len
+                && ngx_strncasecmp(start, c->data, c->len) == 0)
+            {
+                return h;
+            }
+        }
+    }
+
+    return NULL;
+}
+
+
+static ngx_table_elt_t *
+ngx_http_modsecurity_response_encoding(ngx_http_request_t *r)
+{
+    ngx_uint_t        i;
+    ngx_list_part_t  *part;
+    ngx_table_elt_t  *h;
+
+    h = r->headers_out.content_encoding;
+    if (h != NULL && h->hash != 0
+        && ngx_http_modsecurity_encoded_response_header(h) != NULL)
+    {
+        return h;
+    }
 
     part = &r->headers_out.headers.part;
     h = part->elts;
@@ -283,33 +322,15 @@ ngx_http_modsecurity_response_encoding(ngx_http_request_t *r)
             continue;
         }
 
-        p = h[i].value.data;
-        last = p + h[i].value.len;
-
-        while (p < last) {
-
-            while (p < last && (*p == ' ' || *p == '\t' || *p == ',')) {
-                p++;
-            }
-
-            start = p;
-
-            while (p < last && *p != ' ' && *p != '\t' && *p != ',') {
-                p++;
-            }
-
-            for (c = codings; c->len; c++) {
-                if ((size_t) (p - start) == c->len
-                    && ngx_strncasecmp(start, c->data, c->len) == 0)
-                {
-                    return &h[i];
-                }
-            }
+        if (ngx_http_modsecurity_encoded_response_header(&h[i]) != NULL) {
+            return &h[i];
         }
     }
 
     return NULL;
 }
+
+
 ngx_int_t
 ngx_http_modsecurity_header_filter(ngx_http_request_t *r)
 {
