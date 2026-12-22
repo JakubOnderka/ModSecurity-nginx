@@ -15,11 +15,6 @@
 
 #include <ngx_config.h>
 
-#ifndef MODSECURITY_DDEBUG
-#define MODSECURITY_DDEBUG 0
-#endif
-#include "ddebug.h"
-
 #include "ngx_http_modsecurity_common.h"
 
 
@@ -93,14 +88,17 @@ ngx_http_modsecurity_rewrite_handler(ngx_http_request_t *r)
 
     mcf = ngx_http_get_module_loc_conf(r, ngx_http_modsecurity_module);
     if (mcf == NULL || mcf->enable != 1) {
-        dd("ModSecurity not enabled... returning");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: module is disabled");
         return NGX_DECLINED;
     }
 
-    dd("catching a new _rewrite_ phase handler");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: entering rewrite phase");
 
     ctx = ngx_http_modsecurity_get_module_ctx(r);
-    dd("recovering ctx: %p", ctx);
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: rewrite phase, recovering ctx: %p", ctx);
 
     if (ctx != NULL) {
         return NGX_DECLINED;
@@ -108,10 +106,12 @@ ngx_http_modsecurity_rewrite_handler(ngx_http_request_t *r)
 
     ctx = ngx_http_modsecurity_create_ctx(r);
 
-    dd("ctx was NULL, creating new context: %p", ctx);
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: created new context: %p", ctx);
 
     if (ctx == NULL) {
-        dd("ctx still null; Nothing we can do, returning an error.");
+        ngx_log_error(NGX_LOG_ALERT, r->connection->log, 0,
+                      "modsecurity: failed to create request context");
         return NGX_HTTP_INTERNAL_SERVER_ERROR;
     }
 
@@ -149,7 +149,8 @@ ngx_http_modsecurity_rewrite_handler(ngx_http_request_t *r)
      * and try to use it later.
      *
      */
-    dd("Processing intervention with the connection information filled in");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: processing connection intervention");
     ret = ngx_http_modsecurity_process_intervention(ctx, r);
     if (ret > 0) {
         ctx->intervention_triggered = 1;
@@ -233,7 +234,8 @@ ngx_http_modsecurity_rewrite_handler(ngx_http_request_t *r)
 
     msc_process_uri(ctx->modsec_transaction, n_uri, n_method, http_version);
 
-    dd("Processing intervention with the transaction information filled in (uri, method and version)");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: processing URI intervention");
     ret = ngx_http_modsecurity_process_intervention(ctx, r);
     if (ret > 0) {
         ctx->intervention_triggered = 1;
@@ -257,7 +259,9 @@ ngx_http_modsecurity_rewrite_handler(ngx_http_request_t *r)
             i = 0;
         }
 
-        dd("Adding request header: %.*s with value %.*s", (int)data[i].key.len, data[i].key.data, (int) data[i].value.len, data[i].value.data);
+        ngx_log_debug2(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: adding request header \"%V: %V\"",
+                       &data[i].key, &data[i].value);
         msc_add_n_request_header(ctx->modsec_transaction,
             (const unsigned char *) data[i].key.data,
             data[i].key.len,
@@ -268,7 +272,8 @@ ngx_http_modsecurity_rewrite_handler(ngx_http_request_t *r)
 
     msc_process_request_headers(ctx->modsec_transaction);
 
-    dd("Processing intervention with the request headers information filled in");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: processing request headers intervention");
     ret = ngx_http_modsecurity_process_intervention(ctx, r);
     if (r->error_page) {
         return NGX_DECLINED;

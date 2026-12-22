@@ -15,11 +15,6 @@
 
 #include <ngx_config.h>
 
-#ifndef MODSECURITY_DDEBUG
-#define MODSECURITY_DDEBUG 0
-#endif
-#include "ddebug.h"
-
 #include "ngx_http_modsecurity_common.h"
 
 void
@@ -45,14 +40,17 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
     int                           appended;
     ngx_http_modsecurity_ctx_t   *ctx;
 
-    dd("catching a new _preaccess_ phase handler");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: entering preaccess phase");
 
     ctx = ngx_http_get_module_ctx(r, ngx_http_modsecurity_module);
 
-    dd("recovering ctx: %p", ctx);
+    ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: preaccess phase, recovering ctx: %p", ctx);
 
     if (ctx == NULL) {
-        dd("ModSecurity not enabled or an error occured");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: preaccess phase has no context");
         return NGX_DECLINED;
     }
 
@@ -66,8 +64,9 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
          * is pending.  Re-entry here means nginx rejected the read and will
          * not invoke it, for example on an error_page or post_action pass.
          */
-        dd("request body read failed before the post handler. / count: %d",
-            r->main->count);
+        ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: request body read failed before the "
+                       "post handler, count: %ui", r->main->count);
         ctx->waiting_more_body = 0;
         ctx->request_body_processed = 1;
 
@@ -79,8 +78,9 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
 
         ctx->body_requested = 1;
 
-        dd("asking for the request body, if any. Count: %d",
-            r->main->count);
+        ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: reading request body, count: %ui",
+                       r->main->count);
         rc = ngx_http_read_client_request_body(r,
             ngx_http_modsecurity_request_read);
         if (rc == NGX_ERROR || rc >= NGX_HTTP_SPECIAL_RESPONSE) {
@@ -101,18 +101,21 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
 #endif
 
         if (rc == NGX_AGAIN) {
-            dd("nginx is asking us to wait for more data.");
+            ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                           "modsecurity: waiting for more request body data");
             ctx->waiting_more_body = 1;
             return NGX_DONE;
         }
     }
 
-    dd("request body is ready to be processed");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: request body is ready for processing");
 
     r->write_event_handler = ngx_http_core_run_phases;
 
     if (r->request_body == NULL) {
-        dd("request has no request body structure");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: request has no body structure");
     } else if (r->request_body->temp_file != NULL) {
         ngx_temp_file_t *temp_file = r->request_body->temp_file;
         off_t offset = 0;
@@ -148,7 +151,8 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
     } else {
         ngx_chain_t *chain = r->request_body->bufs;
 
-        dd("inspection request body in memory.");
+        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                       "modsecurity: inspecting in-memory request body");
 
         while (chain) {
             u_char *data = chain->buf->pos;
@@ -178,6 +182,7 @@ ngx_http_modsecurity_pre_access_handler(ngx_http_request_t *r)
         return ret;
     }
 
-    dd("Nothing to add on the body inspection, reclaiming a NGX_DECLINED");
+    ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                   "modsecurity: request body inspection complete");
     return NGX_DECLINED;
 }
