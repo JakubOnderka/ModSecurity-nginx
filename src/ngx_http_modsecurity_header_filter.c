@@ -23,7 +23,7 @@
 #include "ngx_http_modsecurity_common.h"
 
 static ngx_http_output_header_filter_pt ngx_http_next_header_filter;
-static ngx_uint_t ngx_http_modsecurity_cache_hit(ngx_http_request_t *r);
+
 
 
 static ngx_inline void
@@ -207,7 +207,7 @@ ngx_http_modsecurity_resolv_header_vary(ngx_http_request_t *r, ngx_http_modsecur
 }
 
 
-static ngx_uint_t
+ngx_uint_t
 ngx_http_modsecurity_cache_hit(ngx_http_request_t *r)
 {
 #if (NGX_HTTP_CACHE)
