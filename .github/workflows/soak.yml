@@ -28,7 +28,7 @@ concurrency:
 jobs:
   soak:
     name: memcheck + helgrind soak
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       CC: ccache clang
       CXX: ccache clang++
@@ -50,7 +50,7 @@ jobs:
 
       - name: Fetch dependencies
         env:
-          MODSECURITY_VERSION: 3.0.18
+          MODSECURITY_VERSION: 3.0.19
           NGINX_VERSION: 1.31.11
           PCRE2_VERSION: 10.49
         run: |

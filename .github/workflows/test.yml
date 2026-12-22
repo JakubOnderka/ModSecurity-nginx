@@ -33,10 +33,13 @@ jobs:
           restore-keys: |
             ccache-${{ matrix.os }}-${{ matrix.compiler }}-
       - name: Fetch dependencies
+        env:
+          MODSECURITY_VERSION: 3.0.19
+          NGINX_VERSION: 1.31.11
         run: |
           curl --fail --fail-early --location --retry 5 --retry-delay 2 --connect-timeout 15 --max-time 120 \
-            https://github.com/owasp-modsecurity/ModSecurity/releases/download/v3.0.18/modsecurity-v3.0.18.tar.gz -o modsecurity.tar.gz \
-            https://nginx.org/download/nginx-1.31.11.tar.gz -o nginx.tar.gz \
+            https://github.com/owasp-modsecurity/ModSecurity/releases/download/v${MODSECURITY_VERSION}/modsecurity-v${MODSECURITY_VERSION}.tar.gz -o modsecurity.tar.gz \
+            https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz -o nginx.tar.gz \
             https://github.com/nginx/nginx-tests/archive/refs/heads/master.tar.gz -o nginx-tests.tar.gz
           mkdir ModSecurity nginx nginx/test
           tar -xzf modsecurity.tar.gz -C ModSecurity --strip-components=1

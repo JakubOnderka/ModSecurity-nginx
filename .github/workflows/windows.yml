@@ -75,14 +75,14 @@ jobs:
         run: |
           mkdir -p objs/lib/ModSecurity
           curl -fsSL --retry 3 --retry-all-errors \
-            https://github.com/owasp-modsecurity/ModSecurity/releases/download/v3.0.18/modsecurity-v3.0.18.tar.gz \
+            https://github.com/owasp-modsecurity/ModSecurity/releases/download/v3.0.19/modsecurity-v3.0.19.tar.gz \
             | tar -xz --strip-components=1 -C objs/lib/ModSecurity
       - name: Restore libModSecurity build
         id: cache-modsecurity
         uses: actions/cache@v6
         with:
           path: nginx/objs/lib/ModSecurity/build/win32/build/Release
-          key: modsecurity-v3.0.17-windows-2022-msvc-release-x64-v1
+          key: modsecurity-v3.0.19-windows-2022-msvc-release-x64-v1
       - name: Setup Conan
         if: steps.cache-modsecurity.outputs.cache-hit != 'true'
         shell: cmd
